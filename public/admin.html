@@ -54,7 +54,6 @@
     .status-pill.inactive { background: #f1f5f9; color: #64748b; }
     .status-pill.optout { background: #fef3c7; color: #92400e; }
     .status-pill.bounced { background: #fee2e2; color: #991b1b; }
-    .status-pill.bounced { background: #fee2e2; color: #991b1b; }
     .status-pill.sent { background: #eff6ff; color: #1e40af; }
     .status-pill.pending { background: #fef3c7; color: #92400e; }
     .status-pill.responded { background: #ecfdf5; color: #065f46; }
@@ -63,16 +62,6 @@
     input.am-edit:hover { border-color: var(--border); background: var(--bg-elev); }
     input.am-edit:focus { background: var(--bg-elev); border-color: var(--accent); outline: none; }
     input.am-edit::placeholder { color: var(--text-muted); font-style: italic; }
-
-    /* Inline interval-override select */
-    select.interval-edit {
-      padding: 4px 8px; border: 1px solid transparent; border-radius: 4px;
-      background: transparent; color: var(--text); font-size: 13px; font-family: inherit;
-      cursor: pointer; min-width: 140px;
-    }
-    select.interval-edit:hover { border-color: var(--border); background: var(--bg-elev); }
-    select.interval-edit:focus { background: var(--bg-elev); border-color: var(--accent); outline: none; }
-    select.interval-edit.overridden { font-weight: 600; color: var(--accent); }
 
     select.interval-edit { padding: 4px 8px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--text); font-size: 13px; font-family: inherit; cursor: pointer; min-width: 140px; }
     select.interval-edit:hover { border-color: var(--border); background: var(--bg-elev); }
@@ -354,10 +343,10 @@
             <th class="col-check"><input type="checkbox" id="selectAll" /></th>
             <th>Naam</th>
             <th id="colCompany">Bedrijf</th>
-            <th>E-mail</th>
             <th class="hide-when-medewerker">Account manager</th>
             <th class="hide-when-medewerker">Taal</th>
             <th>Interval</th>
+            <th>Laatst verstuurd</th>
             <th>Status</th>
             <th></th>
           </tr>
@@ -376,41 +365,6 @@
         <thead><tr><th></th><th>Datum</th><th>Trigger</th><th>Verzonden</th><th>Reacties</th><th>Response rate</th></tr></thead>
         <tbody></tbody>
       </table>
-    </section>
-
-    <section class="tab-pane" id="tab-audit">
-      <div class="section-head">
-        <h2>Audit log</h2>
-        <div class="actions-right">
-          <a class="btn secondary small" id="auditExportBtn" href="/api/audit?format=csv" download>Exporteer naar Excel</a>
-        </div>
-      </div>
-      <p class="meta" style="margin-top:0;">Alle admin-acties, automatische systeem-events en publieke acties (zoals opt-outs) worden hier gelogd. Maximaal 5000 entries — oudere worden automatisch opgeruimd.</p>
-
-      <div class="audit-filters">
-        <label>Gebruiker</label>
-        <select id="auditActorFilter">
-          <option value="">Alle</option>
-        </select>
-        <label>Actie</label>
-        <select id="auditActionFilter">
-          <option value="">Alle</option>
-        </select>
-        <label>Van</label>
-        <input type="date" id="auditFrom" />
-        <label>tot</label>
-        <input type="date" id="auditTo" />
-        <span class="spacer"></span>
-        <button class="btn secondary small" id="auditResetBtn">Reset filters</button>
-      </div>
-
-      <table class="data audit-table" id="auditTable">
-        <thead>
-          <tr><th>Tijdstip</th><th>Gebruiker</th><th>Actie</th><th>Target</th><th>Details</th></tr>
-        </thead>
-        <tbody></tbody>
-      </table>
-      <div id="auditPagination"></div>
     </section>
 
     <section class="tab-pane" id="tab-settings">
@@ -970,12 +924,12 @@
     }
     const INTERVAL_PRESETS = [
       { value: '', label: 'Standaard' },
-      { value: '7', label: 'Wekelijks (7d)' },
-      { value: '14', label: 'Tweewekelijks (14d)' },
-      { value: '30', label: 'Maandelijks (30d)' },
-      { value: '90', label: 'Per kwartaal (90d)' },
-      { value: '180', label: 'Halfjaarlijks (180d)' },
-      { value: '365', label: 'Jaarlijks (365d)' },
+      { value: '7', label: '7d' },
+      { value: '14', label: '14d' },
+      { value: '30', label: '30d' },
+      { value: '90', label: '90d' },
+      { value: '180', label: '180d' },
+      { value: '365', label: '365d' },
     ];
     function intervalOptions(currentVal) {
       const cv = currentVal == null ? '' : String(currentVal);
@@ -1002,15 +956,15 @@
         const blocked = bounced ? 'E-mail bouncet' : (optedOut ? 'Uitgeschreven' : 'Inactief');
         const amCol = isMed ? '' : `<td><input type="text" class="am-edit" data-am-edit="${escapeHtml(c.id)}" value="${escapeHtml(c.accountManager||'')}" placeholder="—" /></td>`;
         const lang = (c.language === 'en') ? 'en' : 'nl';
-        const langCol = isMed ? '' : `<td><select class="lang-edit" data-lang-edit="${escapeHtml(c.id)}"><option value="nl" ${lang==='nl'?'selected':''}>Nederlands</option><option value="en" ${lang==='en'?'selected':''}>English</option></select></td>`;
+        const langCol = isMed ? '' : `<td><select class="lang-edit" data-lang-edit="${escapeHtml(c.id)}"><option value="nl" ${lang==='nl'?'selected':''}>NL</option><option value="en" ${lang==='en'?'selected':''}>EN</option></select></td>`;
         return `<tr>
           <td class="col-check"><input type="checkbox" data-select="${escapeHtml(c.id)}" ${selectedContactIds.has(c.id)?'checked':''} ${selectable?'':'disabled title="'+blocked+'"'} /></td>
-          <td>${escapeHtml(c.name||'—')}</td>
+          <td title="${escapeHtml(c.email||'')}">${escapeHtml(c.name||'—')}</td>
           <td>${escapeHtml(c.company||'—')}</td>
-          <td>${escapeHtml(c.email)}</td>
           ${amCol}
           ${langCol}
           <td><select class="interval-edit ${c.intervalDaysOverride?'overridden':''}" data-interval-edit="${escapeHtml(c.id)}">${intervalOptions(c.intervalDaysOverride)}</select></td>
+          <td>${c.lastInvitedAt ? escapeHtml(new Date(c.lastInvitedAt).toLocaleString('nl-NL', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' })) : '—'}</td>
           <td><span class="status-pill ${sc}">${sl}</span></td>
           <td><div class="row-actions">${(bounced||optedOut)?`<span class="meta" style="font-size:13px;">${bounced?'Adres onbereikbaar':'Uitgeschreven'}</span>`:`<button class="btn secondary small" data-genlink="${escapeHtml(c.id)}" ${c.active?'':'disabled'}>Kopieer link</button><button class="btn secondary small" data-toggle="${c.id}" data-active="${c.active?'1':'0'}">${c.active?'Deactiveren':'Activeren'}</button>`}</div></td>
         </tr>`;
@@ -1038,24 +992,6 @@
           if (r.ok) { sel.classList.toggle('overridden', v != null); toast('Interval bijgewerkt', 'success'); } else toast('Bijwerken mislukt', 'error');
         });
       });
-      tbody.querySelectorAll('select.interval-edit').forEach(sel => {
-        sel.addEventListener('change', async () => {
-          const id = sel.dataset.intervalEdit;
-          const value = sel.value === '' ? null : Number(sel.value);
-          const r = await fetch('/api/contacts?id=' + encodeURIComponent(id), {
-            method: 'PUT', credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ intervalDaysOverride: value }),
-          });
-          if (r.ok) {
-            sel.classList.toggle('overridden', value != null);
-            toast('Interval bijgewerkt', 'success');
-          } else {
-            toast('Bijwerken mislukt', 'error');
-          }
-        });
-      });
-
       tbody.querySelectorAll('input.am-edit').forEach(inp => {
         let orig = inp.value;
         inp.addEventListener('blur', async () => {
