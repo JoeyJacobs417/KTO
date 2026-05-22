@@ -966,7 +966,7 @@
           <td><select class="interval-edit ${c.intervalDaysOverride?'overridden':''}" data-interval-edit="${escapeHtml(c.id)}">${intervalOptions(c.intervalDaysOverride)}</select></td>
           <td>${c.lastInvitedAt ? escapeHtml(new Date(c.lastInvitedAt).toLocaleString('nl-NL', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' })) : '—'}</td>
           <td><span class="status-pill ${sc}">${sl}</span></td>
-          <td><div class="row-actions">${(bounced||optedOut)?`<span class="meta" style="font-size:13px;">${bounced?'Adres onbereikbaar':'Uitgeschreven'}</span>`:`<button class="btn secondary small" data-genlink="${escapeHtml(c.id)}" ${c.active?'':'disabled'}>Kopieer link</button><button class="btn secondary small" data-toggle="${c.id}" data-active="${c.active?'1':'0'}">${c.active?'Deactiveren':'Activeren'}</button>`}</div></td>
+          <td><div class="row-actions">${bounced?`<span class="meta" style="font-size:13px;">Adres onbereikbaar</span>`:(optedOut?`<button class="btn secondary small" data-reactivate="${escapeHtml(c.id)}">Heractiveren</button>`:`<button class="btn secondary small" data-genlink="${escapeHtml(c.id)}" ${c.active?'':'disabled'}>Kopieer link</button><button class="btn secondary small" data-toggle="${c.id}" data-active="${c.active?'1':'0'}">${c.active?'Deactiveren':'Activeren'}</button>`)}</div></td>
         </tr>`;
       }).join('');
 
@@ -1007,6 +1007,14 @@
           const id = btn.dataset.toggle; const wa = btn.dataset.active === '1';
           const r = await fetch('/api/contacts?id=' + encodeURIComponent(id), { method:'PUT', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ active: !wa }) });
           if (r.ok) { toast('Bijgewerkt', 'success'); loadContacts(); } else toast('Kon niet bijwerken', 'error');
+        });
+      });
+      tbody.querySelectorAll('button[data-reactivate]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const id = btn.dataset.reactivate;
+          if (!confirm('Weet je zeker dat je dit contact wilt heractiveren? Het opt-out signaal wordt opgeheven en er kunnen weer surveys naar dit adres verstuurd worden.')) return;
+          const r = await fetch('/api/contacts?id=' + encodeURIComponent(id), { method:'PUT', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ optOut: false, active: true }) });
+          if (r.ok) { toast('Contact heractiveerd', 'success'); loadContacts(); } else toast('Kon niet heractiveren', 'error');
         });
       });
       tbody.querySelectorAll('button[data-genlink]').forEach(btn => {
@@ -1290,6 +1298,7 @@
       'contact.create':'Contact toegevoegd', 'contact.update':'Contact bijgewerkt',
       'contact.activate':'Contact geactiveerd', 'contact.deactivate':'Contact gedeactiveerd',
       'contact.account_manager':'Account manager bijgewerkt', 'contact.optout':'Contact uitgeschreven',
+      'contact.reactivate':'Contact heractiveerd (opt-out opgeheven)',
       'contact.bounced':'Contact bouncet', 'contact.import':'Contacten geïmporteerd',
       'round.start.bulk':'Ronde gestart (alle actieve)', 'round.start.selection':'Ronde gestart (selectie)',
       'round.start.auto':'Auto-ronde gestart', 'round.genlink':'Survey-link gegenereerd',

@@ -91,7 +91,9 @@ module.exports = async (req, res) => {
       const c = await contacts.update(contactId, body);
       if (!c) { res.statusCode = 404; return res.end(JSON.stringify({ error: 'Niet gevonden' })); }
       let action = 'contact.update';
-      if (body.active !== undefined && before && body.active !== before.active) {
+      if (body.optOut === false && before && before.optOut === true) {
+        action = 'contact.reactivate';
+      } else if (body.active !== undefined && before && body.active !== before.active) {
         action = body.active ? 'contact.activate' : 'contact.deactivate';
       } else if (body.accountManager !== undefined) {
         action = 'contact.account_manager';
