@@ -18,7 +18,7 @@ function buildCsv(logs) {
     l.details ? JSON.stringify(l.details) : '',
     l.ip || '',
   ].map(csvEscape).join(';'));
-  return '\uFEFF' + headers.map(csvEscape).join(';') + '\n' + rows.join('\n');
+  return '﻿' + headers.map(csvEscape).join(';') + '\n' + rows.join('\n');
 }
 
 module.exports = async (req, res) => {
@@ -31,10 +31,10 @@ module.exports = async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const format = url.searchParams.get('format');
 
-  const logs = await audit.list();
-  const sorted = [...logs].sort((a, b) => (a.timestamp < b.timestamp ? 1 : -1));
-
   if (format === 'csv') {
+    // Volledige export blijft alle logs leveren (gefilterd op de meegegeven filters).
+    const logs = await audit.list();
+    const sorted = [...logs].sort((a, b) => (a.timestamp < b.timestamp ? 1 : -1));
     const csv = buildCsv(sorted);
     const filename = `audit-log-${new Date().toISOString().slice(0, 10)}.csv`;
     res.statusCode = 200;
@@ -43,7 +43,18 @@ module.exports = async (req, res) => {
     return res.end(csv);
   }
 
+  // Server-side gepagineerde + gefilterde view
+  const page = Number(url.searchParams.get('page') || '1');
+  const pageSize = Number(url.searchParams.get('pageSize') || '50');
+  const actor = url.searchParams.get('actor') || '';
+  const action = url.searchParams.get('action') || '';
+  const from = url.searchParams.get('from') || '';
+  const to = url.searchParams.get('to') || '';
+  const includeFacets = url.searchParams.get('facets') === '1';
+
+  const result = await audit.query({ page, pageSize, actor, action, from, to, includeFacets });
+
   res.statusCode = 200;
   res.setHeader('Content-Type', 'application/json');
-  res.end(JSON.stringify({ logs: sorted }));
+  res.end(JSON.stringify(result));
 };

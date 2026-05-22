@@ -547,6 +547,8 @@
       document.querySelectorAll('.tab-pane').forEach(x => x.classList.remove('active'));
       b.classList.add('active');
       $('#tab-' + b.dataset.tab).classList.add('active');
+      // Lazy-load voor zware tabs: alleen ophalen wanneer de gebruiker hem opent
+      if (b.dataset.tab === 'audit' && !auditLoaded) loadAudit();
     }));
 
     // ============ Stats / NPS / Trend ============
@@ -1311,30 +1313,19 @@
     };
     const labelFor = (a) => ACTION_LABELS[a] || a;
     function actorClass(a) { if (!a) return 'unknown'; if (a==='system') return 'system'; if (a==='public') return 'public'; if (a==='unknown') return 'unknown'; return 'admin'; }
-    let allAuditLogs = []; const AUDIT_PER_PAGE = 25; let auditPage = 1;
-    async function loadAudit() {
-      const res = await fetch('/api/audit', { credentials:'same-origin' });
-      if (res.status === 401) { window.location.href = '/admin/login'; return; }
-      const data = await res.json();
-      allAuditLogs = data.logs || [];
-      const actors = Array.from(new Set(allAuditLogs.map(l=>l.actor||'unknown'))).sort();
-      const acts = Array.from(new Set(allAuditLogs.map(l=>l.action))).sort();
-      $('#auditActorFilter').innerHTML = '<option value="">Alle</option>' + actors.map(a=>`<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`).join('');
-      $('#auditActionFilter').innerHTML = '<option value="">Alle</option>' + acts.map(a=>`<option value="${escapeHtml(a)}">${escapeHtml(labelFor(a))}</option>`).join('');
-      auditPage = 1; renderAuditTable();
-    }
-    function getFilteredAudit() {
+    const AUDIT_PER_PAGE = 25; let auditPage = 1; let auditFacetsLoaded = false; let auditLoading = false; let auditLoaded = false;
+    function buildAuditUrl(includeFacets) {
       const ac = $('#auditActorFilter').value; const ax = $('#auditActionFilter').value;
       const fv = $('#auditFrom').value; const tv = $('#auditTo').value;
-      const from = fv ? new Date(fv+'T00:00:00') : null; const to = tv ? new Date(tv+'T23:59:59.999') : null;
-      return allAuditLogs.filter(l => {
-        if (ac && l.actor !== ac) return false;
-        if (ax && l.action !== ax) return false;
-        const t = new Date(l.timestamp);
-        if (from && t < from) return false;
-        if (to && t > to) return false;
-        return true;
-      });
+      const params = new URLSearchParams();
+      params.set('page', String(auditPage));
+      params.set('pageSize', String(AUDIT_PER_PAGE));
+      if (ac) params.set('actor', ac);
+      if (ax) params.set('action', ax);
+      if (fv) params.set('from', fv + 'T00:00:00');
+      if (tv) params.set('to', tv + 'T23:59:59.999');
+      if (includeFacets) params.set('facets', '1');
+      return '/api/audit?' + params.toString();
     }
     function formatDetails(d) {
       if (!d) return '';
@@ -1342,26 +1333,46 @@
       try { return Object.entries(d).map(([k,v])=>`<strong>${escapeHtml(k)}:</strong> ${escapeHtml(typeof v==='object'?JSON.stringify(v):String(v))}`).join(' · '); }
       catch { return escapeHtml(JSON.stringify(d)); }
     }
-    function renderAuditTable() {
-      const filtered = getFilteredAudit();
-      const tbody = $('#auditTable tbody'); const ph = $('#auditPagination');
-      if (!filtered.length) { tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:24px;">Geen logs voor deze filters.</td></tr>'; ph.innerHTML=''; return; }
-      const totalPages = Math.max(1, Math.ceil(filtered.length / AUDIT_PER_PAGE));
-      auditPage = Math.min(Math.max(1, auditPage), totalPages);
-      const start = (auditPage-1)*AUDIT_PER_PAGE;
-      const items = filtered.slice(start, start+AUDIT_PER_PAGE);
-      tbody.innerHTML = items.map(l => `<tr><td class="col-time">${escapeHtml(new Date(l.timestamp).toLocaleString('nl-NL'))}</td><td><span class="actor-pill ${actorClass(l.actor)}">${escapeHtml(l.actor||'onbekend')}</span></td><td class="col-action">${escapeHtml(labelFor(l.action))}</td><td class="col-target">${escapeHtml(l.targetLabel||l.targetId||'—')}</td><td class="col-details">${formatDetails(l.details)}</td></tr>`).join('');
-      if (totalPages > 1) {
-        ph.innerHTML = `<div class="pagination"><button class="btn secondary small" ${auditPage===1?'disabled':''} data-audit-prev>‹ Vorige</button><span class="pages">Pagina ${auditPage} van ${totalPages} <span class="meta">(${filtered.length} entries)</span></span><button class="btn secondary small" ${auditPage===totalPages?'disabled':''} data-audit-next>Volgende ›</button></div>`;
-        const prev = document.querySelector('[data-audit-prev]'); const next = document.querySelector('[data-audit-next]');
-        if (prev) prev.addEventListener('click', () => { auditPage--; renderAuditTable(); });
-        if (next) next.addEventListener('click', () => { auditPage++; renderAuditTable(); });
-      } else ph.innerHTML = '';
+    async function loadAudit() {
+      if (auditLoading) return;
+      auditLoading = true;
+      const tbody = $('#auditTable tbody');
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:24px;">Logs laden…</td></tr>';
+      try {
+        const res = await fetch(buildAuditUrl(!auditFacetsLoaded), { credentials:'same-origin' });
+        if (res.status === 401) { window.location.href = '/admin/login'; return; }
+        const data = await res.json();
+        if (data.actors && data.actions) {
+          $('#auditActorFilter').innerHTML = '<option value="">Alle</option>' + data.actors.map(a=>`<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`).join('');
+          $('#auditActionFilter').innerHTML = '<option value="">Alle</option>' + data.actions.map(a=>`<option value="${escapeHtml(a)}">${escapeHtml(labelFor(a))}</option>`).join('');
+          auditFacetsLoaded = true;
+        }
+        const items = data.items || []; const total = data.total || 0; const pageCount = data.pageCount || 1;
+        auditPage = data.page || 1;
+        const ph = $('#auditPagination');
+        if (!items.length) {
+          tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:24px;">Geen logs voor deze filters.</td></tr>';
+          ph.innerHTML = '';
+        } else {
+          tbody.innerHTML = items.map(l => `<tr><td class="col-time">${escapeHtml(new Date(l.timestamp).toLocaleString('nl-NL'))}</td><td><span class="actor-pill ${actorClass(l.actor)}">${escapeHtml(l.actor||'onbekend')}</span></td><td class="col-action">${escapeHtml(labelFor(l.action))}</td><td class="col-target">${escapeHtml(l.targetLabel||l.targetId||'—')}</td><td class="col-details">${formatDetails(l.details)}</td></tr>`).join('');
+          if (pageCount > 1) {
+            ph.innerHTML = `<div class="pagination"><button class="btn secondary small" ${auditPage===1?'disabled':''} data-audit-prev>‹ Vorige</button><span class="pages">Pagina ${auditPage} van ${pageCount} <span class="meta">(${total} entries)</span></span><button class="btn secondary small" ${auditPage===pageCount?'disabled':''} data-audit-next>Volgende ›</button></div>`;
+            const prev = document.querySelector('[data-audit-prev]'); const next = document.querySelector('[data-audit-next]');
+            if (prev) prev.addEventListener('click', () => { auditPage--; loadAudit(); });
+            if (next) next.addEventListener('click', () => { auditPage++; loadAudit(); });
+          } else ph.innerHTML = '';
+        }
+        auditLoaded = true;
+      } catch (e) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:24px;">Kon logs niet laden.</td></tr>';
+      } finally {
+        auditLoading = false;
+      }
     }
-    ['#auditActorFilter','#auditActionFilter','#auditFrom','#auditTo'].forEach(s => $(s).addEventListener('change', () => { auditPage = 1; renderAuditTable(); }));
+    ['#auditActorFilter','#auditActionFilter','#auditFrom','#auditTo'].forEach(s => $(s).addEventListener('change', () => { auditPage = 1; loadAudit(); }));
     $('#auditResetBtn').addEventListener('click', () => {
       $('#auditActorFilter').value=''; $('#auditActionFilter').value=''; $('#auditFrom').value=''; $('#auditTo').value='';
-      auditPage = 1; renderAuditTable();
+      auditPage = 1; loadAudit();
     });
 
     // ============ Top buttons ============
@@ -1382,7 +1393,7 @@
     // Initial load
     applyTypeUi();
     loadAllForType();
-    loadAudit();
+    // Audit-tab wordt lazy geladen wanneer de gebruiker erop klikt.
   </script>
 </body>
 </html>
