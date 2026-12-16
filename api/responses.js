@@ -3,6 +3,7 @@ const storage = require('../lib/storage');
 const contactsLib = require('../lib/contacts');
 const roundsLib = require('../lib/rounds');
 const audit = require('../lib/audit');
+const agentApi = require('../lib/agentApi');
 
 function readJson(req) {
   return new Promise((resolve, reject) => {
@@ -64,6 +65,11 @@ function responseLabel(e) {
 }
 
 module.exports = async (req, res) => {
+  // Agent-API (read-only, Bearer AGENT_API_KEY): /api/agent wordt via vercel.json
+  // hierheen herschreven; zo blijft het aantal serverless functies gelijk.
+  if (/^Bearer\s/i.test(String(req.headers.authorization || '')) || String(req.url || '').startsWith('/api/agent')) {
+    return agentApi(req, res);
+  }
   if (!isAuthenticated(req)) {
     res.statusCode = 401; res.setHeader('Content-Type', 'application/json');
     return res.end(JSON.stringify({ error: 'Niet ingelogd' }));
