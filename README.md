@@ -135,3 +135,26 @@ customer-survey/
 Alle kleuren en typografie staan bovenaan `public/styles.css` in CSS-variabelen
 (`--accent`, `--accent-grad`, `--bg`, `--text`, …). Pas die aan voor exacte
 powersuite.ai-kleuren.
+
+## Agent-API (read-only, voor de MLC Team-plugin)
+
+Claude-agents lezen de surveydata via `GET /api/agent?resource=<resource>`. De API kan
+**niets wijzigen** (alleen GET) en staat uit tot je een sleutel instelt.
+
+1. Maak een lange willekeurige sleutel (minimaal 32 tekens), bv. `openssl rand -hex 32`.
+2. Zet hem in Vercel als env-var `AGENT_API_KEY` (Settings → Environment Variables) en redeploy.
+3. Vul dezelfde sleutel in bij de Claude-extensie "MLC tools" (Instellingen → Extensies). Nooit in een chat plakken.
+
+Verzoeken sturen `Authorization: Bearer <AGENT_API_KEY>`. `/api/agent` is in `vercel.json`
+herschreven naar `api/responses.js`, zodat er geen extra serverless functie bijkomt
+(Vercel Hobby: max. 12 functies).
+
+| Resource | Wat |
+|---|---|
+| `summary&type=klant\|medewerker&since=YYYY-MM-DD` | Aantal reacties, gemiddeld cijfer, NPS (klant), trend per maand |
+| `responses&type=…&since=…&max_score=6&company=<naam>&round_id=…&limit=50` | Reacties met cijfer, open antwoorden, contact en ronde |
+| `rounds&type=…` | Rondes met verstuurd, ingevuld, respons-% en gemiddeld cijfer |
+| `contacts&type=…` | Contacten met laatste uitnodiging, laatste reactie en laatste cijfer |
+| `contact&email=<adres>` of `&id=<id>` | Eén contact met alle cijfers en antwoorden over de tijd |
+
+De medewerkersurvey is niet anoniem: de agent-API geeft ook die antwoorden per persoon.

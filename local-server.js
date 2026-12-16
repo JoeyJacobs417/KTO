@@ -29,6 +29,7 @@ const invitation = require('./api/invitation');
 const optout = require('./api/optout');
 const resendWebhook = require('./api/resend-webhook');
 const audit = require('./api/audit');
+const agent = require('./lib/agentApi');
 const campaign = require('./lib/campaign');
 
 const MIME = {
@@ -74,6 +75,7 @@ const server = http.createServer(async (req, res) => {
     if (req.url.startsWith('/api/optout')) return optout(req, res);
     if (req.url.startsWith('/api/resend-webhook')) return resendWebhook(req, res);
     if (req.url.startsWith('/api/audit')) return audit(req, res);
+    if (req.url.startsWith('/api/agent')) return agent(req, res);
     serveStatic(req, res);
   } catch (e) {
     console.error(e);
